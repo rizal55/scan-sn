@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan SN</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+  body{font-family:sans-serif;margin:0;padding:12px;background:#fff;color:#111}
+  input,button{width:100%;box-sizing:border-box;font-size:18px;padding:12px;margin-top:10px}
+</style>
+</head>
+<body>
+<div id="kamera"></div>
+<p id="info">Arahkan kamera ke barcode SN.</p>
+<input id="sn" placeholder="SN hasil scan">
+<button id="kirim">Kirim</button>
+<button id="ulang">Scan ulang</button>
+<script>
+  Telegram.WebApp.ready();
+  Telegram.WebApp.expand();
+  const sn = document.getElementById('sn');
+  const info = document.getElementById('info');
+  const pemindai = new Html5Qrcode('kamera');
+
+  function mulai() {
+    pemindai.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 280, height: 120 } },
+      teks => { sn.value = teks; info.textContent = 'Cek SN, lalu tekan Kirim.'; pemindai.stop(); }
+    ).catch(() => info.textContent = 'Kamera tidak bisa dibuka. Izinkan kamera atau ketik SN manual.');
+  }
+
+  document.getElementById('kirim').onclick = () => {
+    if (sn.value.trim()) Telegram.WebApp.sendData(sn.value.trim());
+  };
+  document.getElementById('ulang').onclick = () => { sn.value = ''; if (!pemindai.isScanning) mulai(); };
+  mulai();
+</script>
+</body>
+</html>
