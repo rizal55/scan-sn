@@ -18,6 +18,7 @@
 </style>
 </head>
 <body>
+<select id="no" hidden></select>
 <div id="depan" hidden>
   <input id="nama" placeholder="Nama pelanggan" maxlength="80">
   <input id="printer" placeholder="Tipe printer" maxlength="80">
@@ -131,7 +132,26 @@
     if (v) Telegram.WebApp.sendData(v);
   };
   $('ulang').onclick = () => { $('sn').value = ''; mulai(); };
-  if (formBaru) {
+  const formUpdate = new URLSearchParams(location.search).get('mode') === 'update';
+  if (formUpdate) {
+    let daftar = [];
+    try { daftar = JSON.parse(new URLSearchParams(location.hash.slice(1)).get('d')) || []; } catch (e) {}
+    daftar.forEach(([no, nama, tipe, status]) => {
+      const o = new Option(no + ' - ' + nama + ' - ' + tipe, no);
+      o.dataset.status = status;
+      $('no').add(o);
+    });
+    const samakan = () => { const o = $('no').selectedOptions[0]; if (o) $('status').value = o.dataset.status; };
+    $('no').onchange = samakan;
+    samakan();
+    $('no').hidden = $('belakang').hidden = false;
+    $('rusak').hidden = $('kirim').hidden = $('kamera').hidden = true;
+    $('sn').placeholder = 'SN baru (kosongkan kalau tidak diubah)';
+    $('part').placeholder = 'Tambah sparepart (boleh kosong)';
+    $('catatan').placeholder = 'Tambah catatan (boleh kosong)';
+    $('ulang').textContent = 'Scan SN pakai kamera';
+    $('info').textContent = daftar.length ? '' : 'Belum ada kerjaan yang bisa diupdate.';
+  } else if (formBaru) {
     $('depan').hidden = $('belakang').hidden = false;
     $('kirim').hidden = $('kamera').hidden = true;
     $('sn').placeholder = 'SN (boleh kosong)';
@@ -141,6 +161,14 @@
     mulai();
   }
   $('simpan').onclick = () => {
+    if (formUpdate) {
+      if (!$('no').value) return;
+      const u = {};
+      ['no', 'sn', 'status', 'part', 'catatan'].forEach(k => u[k] = $(k).value.trim());
+      berhenti();
+      Telegram.WebApp.sendData('UPD:' + JSON.stringify(u));
+      return;
+    }
     const d = {};
     ['nama', 'printer', 'sn', 'rusak', 'status', 'part', 'catatan'].forEach(k => d[k] = $(k).value.trim());
     if (!d.nama || !d.printer || !d.rusak) {
