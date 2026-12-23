@@ -18,7 +18,10 @@
 </style>
 </head>
 <body>
-<select id="no" hidden></select>
+<div id="pilih" hidden>
+  <input id="cari" placeholder="Cari nomor, nama, tipe, atau SN">
+  <select id="no"></select>
+</div>
 <div id="depan" hidden>
   <input id="nama" placeholder="Nama pelanggan" maxlength="80">
   <input id="printer" placeholder="Tipe printer" maxlength="80">
@@ -136,15 +139,26 @@
   if (formUpdate) {
     let daftar = [];
     try { daftar = JSON.parse(new URLSearchParams(location.hash.slice(1)).get('d')) || []; } catch (e) {}
-    daftar.forEach(([no, nama, tipe, status]) => {
-      const o = new Option(no + ' - ' + nama + ' - ' + tipe, no);
-      o.dataset.status = status;
-      $('no').add(o);
-    });
-    const samakan = () => { const o = $('no').selectedOptions[0]; if (o) $('status').value = o.dataset.status; };
+    const samakan = () => { const o = $('no').selectedOptions[0]; $('status').value = o && o.value ? o.dataset.status : ''; };
+    const saring = () => {
+      const k = $('cari').value.trim().toLowerCase();
+      const cocok = daftar.filter(d => d.join(' ').toLowerCase().includes(k));
+      $('no').length = 0;
+      $('no').add(new Option('-- pilih servis (' + cocok.length + ') --', ''));
+      cocok.forEach(([no, nama, tipe, status]) => {
+        const o = new Option(no + ' - ' + nama + ' - ' + tipe, no);
+        o.dataset.status = status;
+        $('no').add(o);
+      });
+      if (k && cocok.length === 1) $('no').selectedIndex = 1;
+      samakan();
+    };
+    $('cari').oninput = saring;
     $('no').onchange = samakan;
-    samakan();
-    $('no').hidden = $('belakang').hidden = false;
+    saring();
+    $('pilih').hidden = $('depan').hidden = $('belakang').hidden = false;
+    $('nama').placeholder = 'Nama pelanggan (kosong = tetap)';
+    $('printer').placeholder = 'Tipe printer (kosong = tetap)';
     $('rusak').hidden = $('kirim').hidden = $('kamera').hidden = true;
     $('sn').placeholder = 'SN baru (kosongkan kalau tidak diubah)';
     $('part').placeholder = 'Tambah sparepart (boleh kosong)';
@@ -162,17 +176,17 @@
   }
   $('simpan').onclick = () => {
     if (formUpdate) {
-      if (!$('no').value) return;
+      if (!$('no').value) { Telegram.WebApp.showAlert('Pilih nomor servis dulu.'); return; }
       const u = {};
-      ['no', 'sn', 'status', 'part', 'catatan'].forEach(k => u[k] = $(k).value.trim());
+      ['no', 'nama', 'printer', 'sn', 'status', 'part', 'catatan'].forEach(k => u[k] = $(k).value.trim());
       berhenti();
       Telegram.WebApp.sendData('UPD:' + JSON.stringify(u));
       return;
     }
     const d = {};
     ['nama', 'printer', 'sn', 'rusak', 'status', 'part', 'catatan'].forEach(k => d[k] = $(k).value.trim());
-    if (!d.nama || !d.printer || !d.rusak) {
-      Telegram.WebApp.showAlert('Isi nama, tipe printer, dan kerusakan.');
+    if (!d.rusak) {
+      Telegram.WebApp.showAlert('Isi kerusakannya.');
       return;
     }
     berhenti();
