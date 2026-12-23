@@ -8,34 +8,86 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <style>
   body{font-family:sans-serif;margin:0;padding:12px;background:#fff;color:#111}
-  input,button{width:100%;box-sizing:border-box;font-size:18px;padding:12px;margin-top:10px}
+  input,button,label.tombol{display:block;width:100%;box-sizing:border-box;font-size:18px;padding:12px;margin-top:10px;text-align:center}
+  label.tombol{border:1px solid #888;border-radius:4px}
+  [hidden]{display:none !important}
 </style>
 </head>
 <body>
 <div id="kamera"></div>
-<p id="info">Arahkan kamera ke barcode SN.</p>
-<input id="sn" placeholder="SN hasil scan">
+<p id="info">Arahkan barcode atau QR code ke dalam kotak, jarak 10-20 cm.</p>
+<label id="barisZoom" hidden>Zoom <input id="zoom" type="range"></label>
+<button id="senter" hidden>Senter</button>
+<label class="tombol">Scan dari foto<input id="foto" type="file" accept="image/*" capture="environment" hidden></label>
+<input id="sn" placeholder="SN hasil scan" autocapitalize="characters">
 <button id="kirim">Kirim</button>
 <button id="ulang">Scan ulang</button>
 <script>
   Telegram.WebApp.ready();
   Telegram.WebApp.expand();
-  const sn = document.getElementById('sn');
-  const info = document.getElementById('info');
-  const pemindai = new Html5Qrcode('kamera');
+  const $ = id => document.getElementById(id);
+  const F = Html5QrcodeSupportedFormats;
+  const pemindai = new Html5Qrcode('kamera', {
+    formatsToSupport: [F.CODE_128, F.CODE_39, F.CODE_93, F.ITF, F.QR_CODE, F.DATA_MATRIX],
+    experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+  });
+  let senterNyala = false;
 
-  function mulai() {
-    pemindai.start(
-      { facingMode: 'environment' },
-      { fps: 10, qrbox: { width: 280, height: 120 } },
-      teks => { sn.value = teks; info.textContent = 'Cek SN, lalu tekan Kirim.'; pemindai.stop(); }
-    ).catch(() => info.textContent = 'Kamera tidak bisa dibuka. Izinkan kamera atau ketik SN manual.');
+  function hasil(teks) {
+    $('sn').value = teks;
+    $('info').textContent = 'Cocokkan dengan stiker, lalu tekan Kirim.';
+    if (navigator.vibrate) navigator.vibrate(100);
   }
 
-  document.getElementById('kirim').onclick = () => {
-    if (sn.value.trim()) Telegram.WebApp.sendData(sn.value.trim());
+  async function mulai() {
+    if (pemindai.isScanning) return;
+    try {
+      await pemindai.start(
+        { facingMode: 'environment' },
+        {
+          fps: 15,
+          qrbox: (w, h) => ({ width: Math.floor(w * 0.95), height: Math.floor(h * 0.75) }),
+          videoConstraints: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
+        },
+        teks => { hasil(teks); pemindai.stop(); }
+      );
+    } catch (e) {
+      $('info').textContent = 'Kamera tidak bisa dibuka. Pakai Scan dari foto atau ketik manual.';
+      return;
+    }
+    // Zoom dan senter hanya tampil kalau HP mendukung
+    try {
+      const k = pemindai.getRunningTrackCapabilities();
+      if (k.zoom) {
+        Object.assign($('zoom'), { min: k.zoom.min, max: Math.min(k.zoom.max, 5), step: 0.1, value: k.zoom.min });
+        $('barisZoom').hidden = false;
+      }
+      $('senter').hidden = !k.torch;
+      senterNyala = false;
+    } catch (e) {}
+  }
+
+  $('zoom').oninput = () => pemindai.applyVideoConstraints({ advanced: [{ zoom: Number($('zoom').value) }] });
+  $('senter').onclick = () => {
+    senterNyala = !senterNyala;
+    pemindai.applyVideoConstraints({ advanced: [{ torch: senterNyala }] });
   };
-  document.getElementById('ulang').onclick = () => { sn.value = ''; if (!pemindai.isScanning) mulai(); };
+  $('foto').onchange = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      if (pemindai.isScanning) await pemindai.stop();
+      hasil(await pemindai.scanFile(file, true));
+    } catch (err) {
+      $('info').textContent = 'Barcode tidak terbaca. Foto lebih dekat dan lurus.';
+    }
+    e.target.value = '';
+  };
+  $('kirim').onclick = () => {
+    const v = $('sn').value.trim();
+    if (v) Telegram.WebApp.sendData(v);
+  };
+  $('ulang').onclick = () => { $('sn').value = ''; mulai(); };
   mulai();
 </script>
 </body>
