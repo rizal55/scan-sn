@@ -13,10 +13,15 @@
   #kamera{position:relative}
   video{width:100%;display:block;background:#000}
   #garis{position:absolute;left:5%;right:5%;top:50%;height:2px;background:red}
+  select,textarea{display:block;width:100%;box-sizing:border-box;font-size:18px;padding:12px;margin-top:10px;font-family:inherit}
   [hidden]{display:none !important}
 </style>
 </head>
 <body>
+<div id="depan" hidden>
+  <input id="nama" placeholder="Nama pelanggan" maxlength="80">
+  <input id="printer" placeholder="Tipe printer" maxlength="80">
+</div>
 <div id="kamera"><video id="video" playsinline muted autoplay></video><div id="garis"></div></div>
 <p id="info">Arahkan barcode atau QR code ke dalam kotak, jarak 10-20 cm.</p>
 <label id="barisZoom" hidden>Zoom <input id="zoom" type="range"></label>
@@ -25,6 +30,13 @@
 <input id="sn" placeholder="SN hasil scan" autocapitalize="characters">
 <button id="kirim">Kirim</button>
 <button id="ulang">Scan ulang</button>
+<div id="belakang" hidden>
+  <textarea id="rusak" rows="3" placeholder="Kerusakan" maxlength="300"></textarea>
+  <select id="status"><option>Antre</option><option>Proses</option><option>Menunggu sparepart</option><option>Selesai</option><option>Diambil</option></select>
+  <textarea id="part" rows="2" placeholder="Sparepart diganti (boleh kosong)" maxlength="300"></textarea>
+  <textarea id="catatan" rows="2" placeholder="Catatan (boleh kosong)" maxlength="300"></textarea>
+  <button id="simpan">Simpan</button>
+</div>
 <script>
   Telegram.WebApp.ready();
   Telegram.WebApp.expand();
@@ -38,10 +50,12 @@
   const kanvas = document.createElement('canvas');
   const gambar = kanvas.getContext('2d', { willReadFrequently: true });
   let aliran = null, track = null, senterNyala = false;
+  const formBaru = new URLSearchParams(location.search).get('mode') === 'baru';
 
   function hasil(teks) {
     $('sn').value = teks;
-    $('info').textContent = 'Cocokkan dengan stiker, lalu tekan Kirim.';
+    $('info').textContent = 'Cocokkan SN dengan stiker.';
+    $('kamera').hidden = true;
     if (navigator.vibrate) navigator.vibrate(100);
   }
   const atur = o => track && track.applyConstraints({ advanced: [o] }).catch(() => {});
@@ -53,6 +67,7 @@
 
   async function mulai() {
     if (aliran) return;
+    $('kamera').hidden = false;
     try {
       aliran = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
@@ -116,7 +131,25 @@
     if (v) Telegram.WebApp.sendData(v);
   };
   $('ulang').onclick = () => { $('sn').value = ''; mulai(); };
-  mulai();
+  if (formBaru) {
+    $('depan').hidden = $('belakang').hidden = false;
+    $('kirim').hidden = $('kamera').hidden = true;
+    $('sn').placeholder = 'SN (boleh kosong)';
+    $('ulang').textContent = 'Scan SN pakai kamera';
+    $('info').textContent = '';
+  } else {
+    mulai();
+  }
+  $('simpan').onclick = () => {
+    const d = {};
+    ['nama', 'printer', 'sn', 'rusak', 'status', 'part', 'catatan'].forEach(k => d[k] = $(k).value.trim());
+    if (!d.nama || !d.printer || !d.rusak) {
+      Telegram.WebApp.showAlert('Isi nama, tipe printer, dan kerusakan.');
+      return;
+    }
+    berhenti();
+    Telegram.WebApp.sendData('BARU:' + JSON.stringify(d));
+  };
 </script>
 </body>
 </html>
